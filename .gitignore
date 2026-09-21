@@ -9,8 +9,10 @@ __pycache__/
 venv/
 .env
 
-# Personal Flighty export (contains PNR, seat, notes, etc.)
-/flighty-logs/
+# Personal Flighty exports (contain PNR, seat, notes, etc.).
+# The folder itself is tracked (via its README) so a fresh clone has somewhere to drop the CSV.
+/flighty-logs/*
+!/flighty-logs/README.md
 
 # Downloaded daily archives, temp files, and derived per-flight flight data
 /data/
