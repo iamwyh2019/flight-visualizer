@@ -106,11 +106,15 @@
     const tr = document.createElement("tr");
     const tag = d.summary.downloaded ? "downloaded" : "cached";
     if (d.summary.drawn === 0) tr.className = "empty-row";
+    tr.dataset.date = d.date; // ISO, so plain string compare sorts chronologically
     tr.innerHTML =
       `<td>${d.date}</td>` +
       `<td>${plural(d.summary.drawn)}</td>` +
       `<td><span class="src ${tag}">${tag}</span></td>`;
-    tbody.prepend(tr); // newest on top
+    // Keep the table in reverse-chronological order regardless of arrival order:
+    // the server streams cached days first, then downloaded days, each newest-first.
+    const before = Array.from(tbody.children).find((row) => row.dataset.date < d.date);
+    tbody.insertBefore(tr, before || null);
   }
 
   function startFetch() {

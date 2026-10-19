@@ -192,12 +192,23 @@ def _overpass(query: str) -> dict | None:
     return None
 
 
+# Airports whose OSM diagram we deliberately do NOT auto-fetch during a backfill
+# (the Overpass queries for big hubs are slow and can stall the run for minutes).
+# They still get a dot and runways; to add their diagrams later, remove them here
+# or run scripts/fetch_airport_detail.py.
+SKIP_DETAIL: frozenset[str] = frozenset({"BOS", "BWI", "IAD", "MCO", "MKE", "MSP", "SLC"})
+
+
 def _ensure_detail(codes: list[str], emit: EmitFn) -> None:
     from .airports import get_airport
 
     path = FE_DATA / "airport-detail.json"
     data = _load(path, {})
     missing = sorted({c for c in codes if c and c not in data})
+    skipped = [c for c in missing if c in SKIP_DETAIL]
+    if skipped:
+        emit("log", message=f"Skipping airport diagrams (configured): {', '.join(skipped)}")
+        missing = [c for c in missing if c not in SKIP_DETAIL]
     if not missing:
         return
     emit("log", message=f"Fetching airport diagrams for {len(missing)} airport(s) (OSM)")
