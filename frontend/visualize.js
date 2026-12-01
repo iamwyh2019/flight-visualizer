@@ -83,22 +83,30 @@ const Visualize = (function () {
     list.innerHTML = "";
     const vis = getVisible();
     vis.forEach((it) => {
-      const row = document.createElement("div");
+      // A real <button> inside a list item: focusable, Enter/Space selects, and
+      // assistive tech gets the row count from the <ul>.
+      const li = document.createElement("li");
+      const row = document.createElement("button");
+      row.type = "button";
       row.className = "fl-row";
       row.dataset.id = it.id;
+      if (it.id === selectedId) { row.classList.add("selected"); row.setAttribute("aria-current", "true"); }
       const logo = airlineLogo(it.props.airline);
       const logoHtml = logo
-        ? `<img class="fl-logo" src="${logo}" alt="" title="${airlineName(it.props.airline)}">`
+        ? `<img class="fl-logo" src="${logo}" alt="" width="16" height="16" loading="lazy" title="${airlineName(it.props.airline)}">`
         : `<span class="fl-logo ph"></span>`;
+      const dest = it.props.diverted_to || it.props.to;
       row.innerHTML =
         logoHtml +
         `<span class="fl-date">${it.date}</span>` +
         `<span class="fl-num">${it.props.flight}</span>` +
-        `<span class="fl-route">${it.props.from}→${it.props.diverted_to || it.props.to}</span>`;
+        `<span class="fl-route" aria-label="${it.props.from} to ${dest}">${it.props.from}→${dest}</span>`;
       row.addEventListener("click", () => select(it.id, false));
-      row.addEventListener("mouseenter", () => FlightMap.highlight(it.id, true));
-      row.addEventListener("mouseleave", () => FlightMap.highlight(it.id, false));
-      list.appendChild(row);
+      // Hover and keyboard focus both highlight the track on the map.
+      ["mouseenter", "focus"].forEach((ev) => row.addEventListener(ev, () => FlightMap.highlight(it.id, true)));
+      ["mouseleave", "blur"].forEach((ev) => row.addEventListener(ev, () => FlightMap.highlight(it.id, false)));
+      li.appendChild(row);
+      list.appendChild(li);
     });
     const total = items.length;
     $("flight-count").textContent = vis.length === total ? `(${total})` : `(${vis.length}/${total})`;
@@ -108,9 +116,12 @@ const Visualize = (function () {
     if (replaying) stopReplay();
     selectedId = id;
     FlightMap.selectFlight(id);
-    document.querySelectorAll(".fl-row").forEach((r) =>
-      r.classList.toggle("selected", r.dataset.id === id)
-    );
+    document.querySelectorAll(".fl-row").forEach((r) => {
+      const on = r.dataset.id === id;
+      r.classList.toggle("selected", on);
+      if (on) r.setAttribute("aria-current", "true");
+      else r.removeAttribute("aria-current");
+    });
     if (fromMap) {
       // ids have no quotes, so a quoted attribute selector is safe.
       const row = document.querySelector(`.fl-row[data-id="${id}"]`);
@@ -151,11 +162,24 @@ const Visualize = (function () {
   };
 
   function updateProgress(frac) {
-    $("rp-fill").style.width = (frac * 100).toFixed(1) + "%";
-    $("rp-cur").textContent = t1 > t0 ? fmtDur(frac * (t1 - t0)) : "--";
+    const seek = $("rp-seek");
+    const cur = t1 > t0 ? fmtDur(frac * (t1 - t0)) : "--";
+    // Setting .value from script fires no "input" event, so this can't loop.
+    seek.value = Math.round(frac * 1000);
+    seek.style.setProperty("--slider-progress", (frac * 100).toFixed(1) + "%"); // filled part (WebKit)
+    seek.setAttribute("aria-valuetext", cur);
+    $("rp-cur").textContent = cur;
     drawChart(frac);
   }
-  function onReplayEnd() { paused = true; $("rp-play").textContent = "▶"; }
+  // Single place that keeps the play/pause button's glyph and name in sync.
+  function setPaused(on) {
+    paused = on;
+    const btn = $("rp-play");
+    btn.textContent = on ? "▶" : "⏸";
+    btn.setAttribute("aria-label", on ? "Play" : "Pause");
+    btn.title = on ? "Play" : "Pause";
+  }
+  function onReplayEnd() { setPaused(true); }
 
   // --- altitude-vs-progress line chart (top of the player) ---
   let chartProfile = null;
@@ -263,23 +287,21 @@ const Visualize = (function () {
     t1 = p.landing ? Date.parse(p.landing) : 0;
     $("rp-start").textContent = "0m";
     $("rp-end").textContent = t1 > t0 ? fmtDur(t1 - t0) : "--";
-    $("rp-play").textContent = "⏸";
+    setPaused(false);
     chartProfile = FlightMap.altitudeProfile(fl.feature);
     $("replay-player").classList.remove("hidden");
     updateProgress(0); // after un-hiding so the canvas has a measurable width
     replayCtl = FlightMap.replayFlight(fl.feature, { speed, onTick: updateProgress, onEnd: onReplayEnd });
     if (!replayCtl) { $("replay-player").classList.add("hidden"); return; }
     replaying = true;
-    paused = false;
   }
   function onReplayClick() { if (selectedId && !replaying) startReplay(); }
 
   function togglePlay() {
     if (!replayCtl) return;
-    paused = !paused;
+    setPaused(!paused);
     if (paused) replayCtl.pause();
     else replayCtl.resume();
-    $("rp-play").textContent = paused ? "▶" : "⏸";
   }
   function stopReplay() {
     FlightMap.stopReplay();
@@ -291,20 +313,28 @@ const Visualize = (function () {
     replayIdleLabel();
   }
 
-  let dragging = false;
-  function seekFromEvent(e) {
+  // Scrubber is a native range input, so mouse, touch and arrow keys all seek.
+  function onSeekInput(e) {
     if (!replayCtl) return;
-    const r = $("rp-track").getBoundingClientRect();
-    const frac = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
-    replayCtl.seek(frac);
+    const frac = Number(e.target.value) / 1000;
+    replayCtl.seek(frac); // seeking pauses the replay
+    setPaused(true);
     updateProgress(frac);
+  }
+
+  // Mark one button of a segmented group as the pressed one (visual + ARIA).
+  function setSeg(groupId, active) {
+    $(groupId).querySelectorAll(".seg-btn").forEach((x) => {
+      x.classList.toggle("active", x === active);
+      x.setAttribute("aria-pressed", x === active ? "true" : "false");
+    });
   }
 
   function wireControls() {
     $("color-toggle").querySelectorAll(".seg-btn").forEach((b) =>
       b.addEventListener("click", () => {
         scheme = b.dataset.scheme;
-        $("color-toggle").querySelectorAll(".seg-btn").forEach((x) => x.classList.toggle("active", x === b));
+        setSeg("color-toggle", b);
         $("alt-legend").classList.toggle("hidden", scheme !== "altitude");
         FlightMap.setColorScheme(scheme);
         if (selectedId) FlightMap.selectFlight(selectedId);
@@ -314,17 +344,14 @@ const Visualize = (function () {
     $("rp-speed").querySelectorAll(".seg-btn").forEach((b) =>
       b.addEventListener("click", () => {
         speed = Number(b.dataset.speed);
-        $("rp-speed").querySelectorAll(".seg-btn").forEach((x) => x.classList.toggle("active", x === b));
+        setSeg("rp-speed", b);
         if (replayCtl) replayCtl.setSpeed(speed);
       })
     );
     $("replay-btn").addEventListener("click", onReplayClick);
     $("rp-play").addEventListener("click", togglePlay);
     $("rp-close").addEventListener("click", stopReplay);
-    // Scrubber: click or drag to seek.
-    $("rp-track").addEventListener("mousedown", (e) => { dragging = true; seekFromEvent(e); });
-    window.addEventListener("mousemove", (e) => { if (dragging) seekFromEvent(e); });
-    window.addEventListener("mouseup", () => { dragging = false; });
+    $("rp-seek").addEventListener("input", onSeekInput);
     $("filter-airline").addEventListener("change", (e) => { fAirline = e.target.value; applyFilter(); });
     $("filter-year").addEventListener("change", (e) => { fYear = e.target.value; applyFilter(); });
   }
@@ -333,7 +360,7 @@ const Visualize = (function () {
   function activate() {
     if (!wired) { wireControls(); wired = true; }
     if (!loaded) {
-      $("flight-list").innerHTML = '<div class="fl-row"><span class="muted">Loading…</span></div>';
+      $("flight-list").innerHTML = '<li class="fl-msg">Loading…</li>';
       // Live backend if present; otherwise the static export (no-backend deploy).
       const loadFlights = fetch("/api/flights")
         .then((r) => { if (!r.ok) throw new Error("no api"); return r.json(); })
@@ -352,7 +379,7 @@ const Visualize = (function () {
           render();
         })
         .catch(() => {
-          $("flight-list").innerHTML = '<div class="fl-row"><span class="muted">Failed to load flights.</span></div>';
+          $("flight-list").innerHTML = '<li class="fl-msg">Failed to load flights.</li>';
         });
     } else {
       render(); // re-draw (the shared map may have been used by Fetch)

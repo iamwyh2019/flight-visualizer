@@ -22,9 +22,9 @@ python -m uvicorn backend.app:app --port 8011   # click "Fetch all flights", let
 python scripts/export_static.py                  # writes frontend/data/flights.json
 ```
 
-`frontend/` is now a self-contained static site (~6 MB). It loads Leaflet from a CDN;
-everything else (borders, runways, airport diagrams, airline logos, your flights) is
-local. Re-run `export_static.py` whenever you fetch new flights, then redeploy.
+`frontend/` is now a fully self-contained static site (~7 MB). Everything is local,
+including Leaflet (`vendor/leaflet/`), borders, runways, airport diagrams, airline
+logos, and your flights; nothing loads from a third party. Re-run `export_static.py` whenever you fetch new flights, then redeploy.
 
 ## 2. Serve `frontend/` on your server
 

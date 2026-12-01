@@ -31,12 +31,20 @@ EmitFn = Callable[..., None]
 _OA_AIRPORTS = "https://davidmegginson.github.io/ourairports-data/airports.csv"
 _OA_RUNWAYS = "https://davidmegginson.github.io/ourairports-data/runways.csv"
 _OPENFLIGHTS = "https://raw.githubusercontent.com/jpatokal/openflights/master/data/airlines.dat"
-_KIWI_LOGO = "https://images.kiwi.com/airlines/128/{iata}.png"
-_OVERPASS = [
-    "https://overpass.kumi.systems/api/interpreter",
-    "https://overpass.openstreetmap.fr/api/interpreter",
-    "https://overpass-api.de/api/interpreter",
+# Logo CDNs keyed by IATA, tried in order. Kiwi is the house style (128px) but
+# lacks newer carriers (it serves a ~200-byte blank placeholder for them).
+_LOGO_URLS = [
+    "https://images.kiwi.com/airlines/128/{iata}.png",
+    "https://pics.avs.io/200/200/{iata}.png",
 ]
+# overpass-api.de first: it is the only public instance that reliably answers.
+# It rejects generic browser/curl User-Agents with 406, so identify ourselves.
+_OVERPASS = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+]
+_OVERPASS_UA = "flight-visualizer/1.0 (https://github.com/iamwyh2019/flight-visualizer)"
 
 
 def _get(url: str, timeout: int = 60) -> bytes:
@@ -87,6 +95,7 @@ _KNOWN: dict[str, tuple[str, str]] = {
     "AAY": ("Allegiant Air", "G4"),
     "HAL": ("Hawaiian Airlines", "HA"),
     "FFT": ("Frontier Airlines", "F9"),
+    "MXY": ("Breeze Airways", "MX"),
 }
 
 
@@ -119,13 +128,15 @@ def ensure_airlines(codes: list[str], emit: EmitFn) -> None:
         name, iata = _KNOWN.get(code) or icao_map.get(code, (code, None))
         logo = None
         if iata:
-            try:
-                blob = _get(_KIWI_LOGO.format(iata=iata), timeout=20)
-                if len(blob) > 200:
+            for url in _LOGO_URLS:
+                try:
+                    blob = _get(url.format(iata=iata), timeout=20)
+                except Exception:  # noqa: BLE001
+                    continue
+                if len(blob) > 500:  # skip blank placeholders
                     (LOGO_DIR / f"{code}.png").write_bytes(blob)
                     logo = f"data/airline-logos/{code}.png"
-            except Exception:  # noqa: BLE001
-                pass
+                    break
         data[code] = {"name": name, "iata": iata, "logo": logo}
         emit("log", message=f"  airline {code}: {name}{' + logo' if logo else ''}")
     _save(path, data)
@@ -184,8 +195,8 @@ def _overpass(query: str) -> dict | None:
     for attempt in range(3):
         ep = _OVERPASS[attempt % len(_OVERPASS)]
         try:
-            req = urllib.request.Request(ep, data=body, headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=90) as r:
+            req = urllib.request.Request(ep, data=body, headers={"User-Agent": _OVERPASS_UA})
+            with urllib.request.urlopen(req, timeout=150) as r:
                 return json.load(r)
         except Exception:  # noqa: BLE001
             time.sleep(3 * (attempt + 1))
@@ -196,7 +207,7 @@ def _overpass(query: str) -> dict | None:
 # (the Overpass queries for big hubs are slow and can stall the run for minutes).
 # They still get a dot and runways; to add their diagrams later, remove them here
 # or run scripts/fetch_airport_detail.py.
-SKIP_DETAIL: frozenset[str] = frozenset({"BOS", "BWI", "IAD", "MCO", "MKE", "MSP", "SLC"})
+SKIP_DETAIL: frozenset[str] = frozenset({"BOS", "BWI", "IAD", "MKE", "MSP", "SLC"})
 
 
 def _ensure_detail(codes: list[str], emit: EmitFn) -> None:

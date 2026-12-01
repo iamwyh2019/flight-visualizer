@@ -20,12 +20,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from backend.pipeline.csv_parser import parse_csv  # noqa: E402
 from backend.pipeline.airports import get_airport  # noqa: E402
 
-# Mirrors tried in order; kumi/fr are usually less loaded than the main instance.
+# Tried in order. overpass-api.de is the only public instance that reliably
+# answers, and it rejects default/generic User-Agents with 406, so identify ourselves.
 ENDPOINTS = [
-    "https://overpass.kumi.systems/api/interpreter",
-    "https://overpass.openstreetmap.fr/api/interpreter",
     "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
 ]
+USER_AGENT = "flight-visualizer/1.0 (https://github.com/iamwyh2019/flight-visualizer)"
 
 
 def overpass(query: str, attempts: int = 4) -> dict:
@@ -35,8 +37,8 @@ def overpass(query: str, attempts: int = 4) -> dict:
     for attempt in range(attempts):
         ep = ENDPOINTS[attempt % len(ENDPOINTS)]
         try:
-            req = urllib.request.Request(ep, data=data)
-            with urllib.request.urlopen(req, timeout=90) as r:
+            req = urllib.request.Request(ep, data=data, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req, timeout=150) as r:
                 return json.load(r)
         except Exception as exc:  # noqa: BLE001
             last = exc

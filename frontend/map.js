@@ -6,6 +6,10 @@ const FlightMap = (function () {
   let markerLayer = null;
   let replayLayer = null;
   const WRAP = [-360, 0, 360]; // longitude offsets for horizontal infinite scroll
+  // Airport diagrams (taxiways/aprons/terminals) are a multi-MB file and are only
+  // legible when zoomed in, so they are fetched the first time the map gets this close.
+  const DETAIL_MIN_ZOOM = 8;
+  const REDUCED_MOTION = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function init() {
     if (map) return map;
@@ -21,6 +25,8 @@ const FlightMap = (function () {
       // scrolls east/west forever but can't drag up/down into gray void.
       maxBounds: [[-85, -Infinity], [85, Infinity]],
       maxBoundsViscosity: 1.0,
+      // Respect "reduce motion": jump between views instead of animating zoom/pan.
+      zoomAnimation: !REDUCED_MOTION, fadeAnimation: !REDUCED_MOTION, markerZoomAnimation: !REDUCED_MOTION,
     }).setView([39.5, -98.35], 4); // US center
 
     // Borders drawn underneath everything as a faint wireframe: world country
@@ -39,13 +45,13 @@ const FlightMap = (function () {
           )
         )
         .catch(() => {/* borders are decorative; ignore load failures */});
-    addBorders("data/world-countries.geojson", {
+    addBorders("data/world-countries.json", {
       color: "#6f8cbd",
       weight: 1,
       opacity: 0.7,
       fill: false,
     });
-    addBorders("data/us-states.geojson", {
+    addBorders("data/us-states.json", {
       color: "#5b7bb0",
       weight: 1,
       opacity: 0.5,
@@ -57,7 +63,8 @@ const FlightMap = (function () {
     markerLayer = L.layerGroup().addTo(map);
     replayLayer = L.layerGroup().addTo(map); // trail + plane, topmost
     loadRunways();
-    loadDetail();
+    map.on("zoomend", maybeLoadDetail);
+    maybeLoadDetail();
     loadAirlines();
     return map;
   }
@@ -101,13 +108,16 @@ const FlightMap = (function () {
       });
   }
 
-  function loadDetail() {
-    if (DETAIL !== null) return;
+  let detailRequested = false;
+  function maybeLoadDetail() {
+    if (detailRequested || map.getZoom() < DETAIL_MIN_ZOOM) return;
+    detailRequested = true;
+    map.off("zoomend", maybeLoadDetail);
     fetch("data/airport-detail.json")
       .then((r) => r.json())
       .then((d) => {
         DETAIL = d;
-        drawnAirports.forEach(drawDetail);
+        drawnAirports.forEach(drawDetail); // airports already on the map
       })
       .catch(() => {
         DETAIL = {};
@@ -312,7 +322,7 @@ const FlightMap = (function () {
   }
   function tooltipText(p) {
     const a = AIRLINES[p.airline] || {};
-    const logo = a.logo ? `<img class="tip-logo" src="${a.logo}">` : "";
+    const logo = a.logo ? `<img class="tip-logo" src="${a.logo}" alt="" width="14" height="14">` : "";
     const name = a.name || p.airline || "";
     return `${logo}<b>${p.flight}</b> · ${name}<br>${p.date} · ${p.from}→${p.diverted_to || p.to}`;
   }

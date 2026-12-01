@@ -46,7 +46,8 @@ If asked to force-add any of these, confirm the user understands what is in the 
 
 ## Frontend conventions
 
-- Vanilla JS, no build step, no framework. Leaflet from a CDN; everything else local.
+- Vanilla JS, no build step, no framework. Leaflet is vendored in
+  `frontend/vendor/leaflet/` (1.9.4, unmodified); nothing loads from a third party.
 - Map has no tile layer on purpose: solid dark canvas with border outlines only.
   Tracks are drawn three times at longitude offsets of -360, 0, +360 for infinite
   horizontal scroll. Any new overlay must respect that.
@@ -62,7 +63,7 @@ If asked to force-add any of these, confirm the user understands what is in the 
 Prefer lightweight checks over a headless browser for small tweaks:
 
 ```bash
-node --check frontend/map.js frontend/visualize.js frontend/fetch.js
+node --check frontend/map.js frontend/visualize.js frontend/fetch.js frontend/app.js
 python -m py_compile backend/app.py backend/pipeline/*.py scripts/*.py
 ```
 
