@@ -257,20 +257,19 @@ html, body {
   .filter-sel::picker(select) {
     min-width: anchor-size(width); max-height: min(60dvh, 420px); overflow-y: auto;
     margin-top: 4px; padding: 4px;
-    background: #0b1322; color: var(--text);
-    border: 1px solid var(--border); border-radius: 8px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+    /* Lighter than the panel and the flight list it overlaps, so it reads as a layer on top. */
+    background: #22324f; color: var(--text);
+    border: 1px solid #3b5078; border-radius: 8px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
   }
   .filter-sel option {
     display: flex; align-items: center; gap: 8px;
     padding: 7px 9px; border-radius: 6px; font-size: 12.5px; cursor: pointer;
   }
   .filter-sel option::checkmark { display: none; }
-  .filter-sel option:hover, .filter-sel option:focus-visible { background: #14233c; }
-  /* Selected option: tint + accent bar + bold, so it is not marked by color alone. */
-  .filter-sel option:checked {
-    background: rgba(56, 189, 248, 0.16); box-shadow: inset 2px 0 0 var(--accent); font-weight: 600;
-  }
+  .filter-sel option:hover, .filter-sel option:focus-visible { background: #31456b; }
+  /* Selected option: tint + bold, so it is not marked by color alone. */
+  .filter-sel option:checked { background: rgba(56, 189, 248, 0.22); font-weight: 600; }
 }
 
 /* Flight list */

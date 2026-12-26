@@ -54,6 +54,8 @@ If asked to force-add any of these, confirm the user understands what is in the 
 - `scripts/version_assets.py` rewrites local `<script>`/`<link>` URLs in
   `index.html` with content hashes. Run it before deploying; do not hand-edit the
   `?v=` values.
+  It also stamps logo URLs in `airlines.json`. JSON data is not stamped: the
+  frontend fetches it with `cache: "no-cache"` (use `FlightMap.getJSON`).
 - Reference data in `frontend/data/` (airlines, logos, runways, airport diagrams)
   is vendored and also auto-extended by `backend/pipeline/assets.py` during a
   backfill. Committing those additions is fine; they contain no personal data.

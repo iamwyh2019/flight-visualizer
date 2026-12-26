@@ -6,6 +6,13 @@ const FlightMap = (function () {
   let markerLayer = null;
   let replayLayer = null;
   const WRAP = [-360, 0, 360]; // longitude offsets for horizontal infinite scroll
+  // Data files change between deploys without changing name. "no-cache" makes the
+  // browser revalidate each one (a cheap 304 when unchanged) instead of trusting a
+  // stale copy. Images can't do this, so logo URLs carry a ?v= hash instead.
+  const getJSON = (url) => fetch(url, { cache: "no-cache" }).then((r) => {
+    if (!r.ok) throw new Error(url + " " + r.status);
+    return r.json();
+  });
   // Airport diagrams (taxiways/aprons/terminals) are a multi-MB file and are only
   // legible when zoomed in, so they are fetched the first time the map gets this close.
   const DETAIL_MIN_ZOOM = 8;
@@ -33,8 +40,7 @@ const FlightMap = (function () {
     // outlines (so international airports aren't floating in a void) plus finer
     // US state outlines on top.
     const addBorders = (url, style) =>
-      fetch(url)
-        .then((r) => r.json())
+      getJSON(url)
         .then((geo) =>
           WRAP.forEach((off) =>
             L.geoJSON(geo, {
@@ -89,16 +95,14 @@ const FlightMap = (function () {
   let AIRLINES = {}; // ICAO -> {name, iata, logo} (for hover tooltips, both views)
 
   function loadAirlines() {
-    fetch("data/airlines.json")
-      .then((r) => r.json())
+    getJSON("data/airlines.json")
       .then((d) => { AIRLINES = d || {}; })
       .catch(() => { AIRLINES = {}; });
   }
 
   function loadRunways() {
     if (RUNWAYS !== null) return;
-    fetch("data/runways.json")
-      .then((r) => r.json())
+    getJSON("data/runways.json")
       .then((d) => {
         RUNWAYS = d;
         drawnAirports.forEach(drawRunways); // catch airports added before load
@@ -113,8 +117,7 @@ const FlightMap = (function () {
     if (detailRequested || map.getZoom() < DETAIL_MIN_ZOOM) return;
     detailRequested = true;
     map.off("zoomend", maybeLoadDetail);
-    fetch("data/airport-detail.json")
-      .then((r) => r.json())
+    getJSON("data/airport-detail.json")
       .then((d) => {
         DETAIL = d;
         drawnAirports.forEach(drawDetail); // airports already on the map
@@ -577,6 +580,7 @@ const FlightMap = (function () {
     showFlights, setColorScheme, selectFlight, replayFlight, stopReplay, altitudeProfile,
     highlight: (id, on) => hoverFlight(id, on),
     getMap: () => map,
+    getJSON,
   };
 })();
 

@@ -369,12 +369,12 @@ const Visualize = (function () {
     if (!loaded) {
       $("flight-list").innerHTML = '<li class="fl-msg">Loading…</li>';
       // Live backend if present; otherwise the static export (no-backend deploy).
-      const loadFlights = fetch("/api/flights")
-        .then((r) => { if (!r.ok) throw new Error("no api"); return r.json(); })
-        .catch(() => fetch("data/flights.json").then((r) => r.json()));
+      // getJSON revalidates with the server, so a redeploy shows up on next load.
+      const loadFlights = FlightMap.getJSON("/api/flights")
+        .catch(() => FlightMap.getJSON("data/flights.json"));
       Promise.all([
         loadFlights,
-        fetch("data/airlines.json").then((r) => r.json()).catch(() => ({})),
+        FlightMap.getJSON("data/airlines.json").catch(() => ({})),
       ])
         .then(([d, al]) => {
           data = d;
