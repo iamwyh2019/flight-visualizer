@@ -61,11 +61,18 @@ const Visualize = (function () {
   function populateFilters() {
     const airlinesList = [...new Set(items.map((it) => it.props.airline))].filter(Boolean).sort();
     const years = [...new Set(items.map((it) => it.year))].sort((a, b) => b - a);
+    // Customizable <select> (appearance: base-select): the leading <button> with
+    // <selectedcontent> mirrors the chosen option, and options may hold a logo.
+    // Browsers without support drop the button and the <img>/<span> tags and show
+    // a plain text dropdown, so each option's text must read fine on its own.
+    const SEL_BTN = "<button><selectedcontent></selectedcontent></button>";
+    const opt = (value, label, logo) =>
+      `<option value="${value}">` +
+      (logo ? `<img class="opt-logo" src="${logo}" alt="" width="16" height="16">` : "") +
+      `<span class="opt-name">${label}</span></option>`;
     $("filter-airline").innerHTML =
-      '<option value="">All airlines</option>' +
-      airlinesList.map((a) => `<option value="${a}">${airlineName(a)}</option>`).join("");
-    $("filter-year").innerHTML =
-      '<option value="">All years</option>' + years.map((y) => `<option value="${y}">${y}</option>`).join("");
+      SEL_BTN + opt("", "All airlines") + airlinesList.map((a) => opt(a, airlineName(a), airlineLogo(a))).join("");
+    $("filter-year").innerHTML = SEL_BTN + opt("", "All years") + years.map((y) => opt(y, y)).join("");
   }
 
   function applyFilter() {

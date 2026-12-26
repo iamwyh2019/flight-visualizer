@@ -237,6 +237,42 @@ html, body {
 }
 .filter-sel:focus-visible { border-color: var(--accent); }
 
+/* Customizable select: the page draws the dropdown (in the top layer) instead of
+   the OS, so it can match the theme and show airline logos. Browsers without
+   support skip this whole block and keep the native dropdown above. */
+@supports (appearance: base-select) {
+  .filter-sel, .filter-sel::picker(select) { appearance: base-select; }
+  .filter-sel {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    min-width: 0; /* base-select no longer sizes to the longest option */
+    block-size: 32px; padding-block: 0; /* fixed: a logo in the button must not change the height */
+  }
+  .filter-sel::picker-icon { color: var(--muted); flex: none; }
+  .filter-sel selectedcontent { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .filter-sel .opt-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .filter-sel .opt-logo {
+    width: 16px; height: 16px; object-fit: contain; flex: none;
+    background: #fff; border-radius: 3px; padding: 1px;
+  }
+  .filter-sel::picker(select) {
+    min-width: anchor-size(width); max-height: min(60dvh, 420px); overflow-y: auto;
+    margin-top: 4px; padding: 4px;
+    background: #0b1322; color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  }
+  .filter-sel option {
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 9px; border-radius: 6px; font-size: 12.5px; cursor: pointer;
+  }
+  .filter-sel option::checkmark { display: none; }
+  .filter-sel option:hover, .filter-sel option:focus-visible { background: #14233c; }
+  /* Selected option: tint + accent bar + bold, so it is not marked by color alone. */
+  .filter-sel option:checked {
+    background: rgba(56, 189, 248, 0.16); box-shadow: inset 2px 0 0 var(--accent); font-weight: 600;
+  }
+}
+
 /* Flight list */
 .flight-list {
   overflow-y: auto; max-height: calc(100vh - 320px); max-height: calc(100dvh - 320px);
